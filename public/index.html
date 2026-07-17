@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tamil Nadu Monsoon Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* ─── Catppuccin Mocha Theme ─── */
+:root {
+  --base: #1e1e2e;
+  --mantle: #181825;
+  --crust: #11111b;
+  --surface0: #313244;
+  --surface1: #45475a;
+  --surface2: #585b70;
+  --overlay0: #6c7086;
+  --overlay1: #7f849c;
+  --text: #cdd6f4;
+  --subtext0: #a6adc8;
+  --subtext1: #bac2de;
+  --blue: #89b4fa;
+  --lavender: #b4befe;
+  --green: #a6e3a1;
+  --yellow: #f9e2af;
+  --maroon: #eba0ac;
+  --red: #f38ba8;
+  --peach: #fab387;
+  --teal: #94e2d5;
+  --sky: #89dceb;
+  --pink: #f5c2e7;
+  --flamingo: #f2cdcd;
+  --rosewater: #f5e0dc;
+  --mauve: #cba6f7;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 14px; }
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--base);
+  color: var(--text);
+  line-height: 1.5;
+  min-height: 100vh;
+  visibility: hidden;
+}
+body.ready { visibility: visible; }
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--mantle); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+/* ─── Layout ─── */
+.container { max-width: 1400px; margin: 0 auto; padding: 0 12px; }
+
+/* ─── Header ─── */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--mantle);
+  border-bottom: 1px solid var(--surface0);
+  padding: 12px 0;
+}
+.header-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 12px;
+}
+.header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.header-title h1 {
+  font-size: 1.25rem;
+  color: var(--blue);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.header-title .subtitle {
+  font-size: 0.8rem;
+  color: var(--subtext0);
+  margin-top: 2px;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.updated-ts {
+  font-size: 0.75rem;
+  color: var(--overlay1);
+  white-space: nowrap;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.15s;
+  white-space: nowrap;
+}
+.btn:hover { opacity: 0.9; }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--blue); color: var(--crust); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary:disabled:active { transform: none; }
+.btn-secondary { background: var(--surface1); color: var(--text); }
+.btn-small { padding: 4px 10px; font-size: 0.75rem; }
+.btn-success { background: var(--green); color: var(--crust); }
+.btn-danger { background: var(--red); color: var(--crust); }
+
+/* Spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--crust);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+.btn-spinning { pointer-events: none; }
+
+/* ─── Location Search ─── */
+.search-bar {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--surface0);
+  background: var(--base);
+}
+.search-form {
+  display: flex;
+  gap: 8px;
+  max-width: 600px;
+}
+.search-form input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid var(--surface1);
+  border-radius: 8px;
+  background: var(--mantle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.search-form input::placeholder { color: var(--overlay0); }
+.search-form input:focus { border-color: var(--blue); }
+.search-form .btn { font-size: 1rem; padding: 8px 14px; }
+
+.location-results {
+  margin-top: 8px;
+  display: none;
+}
+.location-results.active { display: block; }
+.location-result-card {
+  background: var(--surface0);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 10px;
+}
+.location-result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.location-result-header h3 { color: var(--blue); font-size: 1.1rem; }
+.loc-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.loc-weather-item {
+  background: var(--mantle);
+  padding: 8px 12px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.loc-weather-item .label { color: var(--subtext0); font-size: 0.75rem; }
+.loc-weather-item .value { color: var(--text); font-weight: 600; }
+.loc-section-title { color: var(--subtext1); font-size: 0.85rem; font-weight: 600; margin: 10px 0 6px; }
+.loc-reservoir-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.loc-reservoir-table th, .loc-reservoir-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--surface1);
+}
+.loc-reservoir-table th { color: var(--subtext0); font-weight: 600; }
+.loc-news-item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--surface1);
+  font-size: 0.8rem;
+}
+.loc-news-item:last-child { border: none; }
+.loc-news-item .source { color: var(--subtext0); font-size: 0.7rem; }
+.search-clear { margin-top: 4px; }
+.no-results { color: var(--overlay0); text-align: center; padding: 20px; font-size: 0.9rem; }
+.search-loading { text-align: center; padding: 12px; color: var(--overlay1); }
+
+/* ─── Grid ─── */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  padding: 16px 0 40px;
+}
+
+/* ─── Card ─── */
+.card {
+  background: var(--surface0);
+  border-radius: 12px;
+  padding: 16px;
+  overflow: hidden;
+}
+.card-full { grid-column: 1 / -1; }
+.card-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--blue);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card-subtitle {
+  font-size: 0.8rem;
+  color: var(--subtext0);
+  font-weight: 400;
+}
+
+/* ─── Skeleton Loading ─── */
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.7; }
+}
+.skeleton {
+  background: var(--surface1);
+  border-radius: 6px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.skeleton-card {
+  background: var(--surface0);
+  border-radius: 12px;
+  padding: 16px;
+}
+.skeleton-title { height: 22px; width: 60%; margin-bottom: 12px; }
+.skeleton-line { height: 14px; width: 100%; margin-bottom: 8px; }
+.skeleton-line:last-child { width: 80%; }
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.skeleton-city { height: 100px; border-radius: 8px; }
+.skeleton-chart { height: 400px; border-radius: 8px; }
+.skeleton-news { height: 60px; border-radius: 8px; margin-bottom: 8px; }
+.skeleton-report { height: 200px; border-radius: 8px; }
+
+/* ─── Alerts Banner ─── */
+.alerts-banner { transition: all 0.3s ease; }
+.alerts-empty {
+  border: 1px solid var(--green);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--green);
+  font-size: 0.9rem;
+}
+.alert-item {
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.alert-item:last-child { margin-bottom: 0; }
+.alert-critical {
+  background: var(--red);
+  color: var(--crust);
+}
+.alert-warning {
+  background: var(--yellow);
+  color: var(--crust);
+}
+.alert-info {
+  background: var(--blue);
+  color: var(--crust);
+}
+.alert-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+.alert-content { flex: 1; }
+.alert-title { font-weight: 700; font-size: 0.9rem; }
+.alert-desc { font-size: 0.8rem; margin-top: 2px; opacity: 0.9; }
+.alert-expand-btn {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+.alert-expand-btn:hover { opacity: 1; }
+.alert-header-label {
+  font-weight: 800;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+/* ─── Weather Cards ─── */
+.weather-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.weather-card {
+  background: var(--surface0);
+  border-radius: 10px;
+  padding: 12px;
+  border-left: 4px solid var(--blue);
+}
+.weather-city { font-weight: 700; font-size: 0.9rem; color: var(--text); margin-bottom: 6px; }
+.weather-temp { font-size: 1.6rem; font-weight: 700; color: var(--peach); }
+.weather-cond { font-size: 0.9rem; color: var(--subtext0); margin-bottom: 6px; }
+.weather-details { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 0.78rem; color: var(--subtext1); }
+.weather-error { color: var(--red); font-size: 0.8rem; padding: 8px 0; }
+
+/* ─── Reservoir Chart ─── */
+.chart-wrapper { position: relative; min-height: 400px; width: 100%; }
+
+/* ─── News Feed ─── */
+.news-list { max-height: 500px; overflow-y: auto; }
+.news-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--surface1);
+  transition: background 0.2s;
+}
+.news-item:last-child { border-bottom: none; }
+.news-item.alert-item-border { border-left: 3px solid var(--yellow); padding-left: 10px; }
+.news-source {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 4px;
+}
+.source-thehindu { background: var(--green); color: var(--crust); }
+.source-toi { background: var(--blue); color: var(--crust); }
+.source-ndtv { background: var(--red); color: var(--crust); }
+.source-other { background: var(--surface2); color: var(--text); }
+.news-title { font-size: 0.85rem; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.news-summary { font-size: 0.78rem; color: var(--subtext0); line-height: 1.4; }
+.news-empty, .report-empty { color: var(--overlay0); text-align: center; padding: 20px; font-size: 0.9rem; }
+.news-load-more {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin-top: 8px;
+  background: var(--surface1);
+  border: none;
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.news-load-more:hover { background: var(--surface2); }
+
+/* ─── Latest Report ─── */
+.report-text {
+  background: var(--crust);
+  padding: 16px;
+  border-radius: 8px;
+  font-family: "SF Mono", "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-x: auto;
+  max-height: 600px;
+  overflow-y: auto;
+  color: var(--text);
+}
+.report-text.collapsed {
+  max-height: 100px;
+  overflow: hidden;
+  position: relative;
+}
+.report-text.collapsed::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  background: linear-gradient(transparent, var(--crust));
+}
+.report-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.report-empty-state { text-align: center; padding: 20px; color: var(--overlay0); }
+
+/* ─── Historical Reports ─── */
+.hist-date-picker {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.hist-date-picker input[type="date"] {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--surface1);
+  border-radius: 8px;
+  background: var(--mantle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.2s;
+  color-scheme: dark;
+}
+.hist-date-picker input[type="date"]:focus { border-color: var(--blue); }
+.hist-date-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.hist-date-btn {
+  padding: 6px 12px;
+  background: var(--mantle);
+  border: 1px solid var(--surface1);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.hist-date-btn:hover { background: var(--surface1); border-color: var(--blue); }
+.hist-date-btn.active { background: var(--blue); color: var(--crust); border-color: var(--blue); }
+.hist-loaded-report { margin-top: 8px; }
+.hist-empty { color: var(--overlay0); text-align: center; padding: 20px; }
+.hist-loading { text-align: center; padding: 12px; color: var(--overlay1); }
+
+/* ─── Error/Retry ─── */
+.widget-error {
+  text-align: center;
+  padding: 20px;
+  color: var(--red);
+  font-size: 0.85rem;
+}
+.widget-error .retry-btn {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 6px 16px;
+  background: var(--red);
+  color: var(--crust);
+  border: none;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ─── Toast ─── */
+.toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  animation: slideIn 0.3s ease;
+  max-width: 360px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+.toast-error { background: var(--red); color: var(--crust); }
+.toast-success { background: var(--green); color: var(--crust); }
+.toast-info { background: var(--blue); color: var(--crust); }
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ─── Responsive ─── */
+@media (min-width: 768px) {
+  html { font-size: 15px; }
+  .main-grid { grid-template-columns: 1fr 1fr; }
+  .header-inner { flex-direction: row; align-items: center; }
+  .header-top { flex: 1; }
+  .weather-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+@media (min-width: 1025px) {
+  html { font-size: 16px; }
+  .main-grid { grid-template-columns: 1fr 1fr 1fr; }
+  .card-span-2 { grid-column: span 2; }
+  .container { padding: 0 24px; }
+  .header-inner { padding: 0 24px; }
+  .weather-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+/* Utilities */
+.text-center { text-align: center; }
+.mt-8 { margin-top: 8px; }
+.mb-8 { margin-bottom: 8px; }
+.flex { display: flex; }
+.gap-8 { gap: 8px; }
+.items-center { align-items: center; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="header" id="header">
+  <div class="header-inner">
+    <div class="header-top">
+      <div class="header-title">
+        <h1>Tamil Nadu Monsoon Dashboard</h1>
+        <div class="subtitle" id="headerDateTime">Loading...</div>
+      </div>
+      <div class="header-actions">
+        <span class="updated-ts" id="updatedTs">--</span>
+        <button class="btn btn-primary" id="generateBtn" onclick="generateReport()">Generate Now</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="search-bar">
+  <div class="container">
+    <form class="search-form" id="searchForm" onsubmit="return handleSearch(event)">
+      <input type="text" id="searchInput" placeholder="Search a location (e.g. Chennai, Vellore...)" aria-label="Search location">
+      <button type="submit" class="btn btn-primary" aria-label="Search">&#x1F50D;</button>
+    </form>
+    <div class="location-results" id="locationResults"></div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="main-grid" id="mainGrid">
+
+    <!-- 1. Alerts Banner -->
+    <div class="card-full" id="alertsWidget">
+      <div id="alertsSkeleton" class="skeleton-card">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-line"></div>
+        <div class="skeleton skeleton-line"></div>
+      </div>
+      <div id="alertsContent" style="display:none;"></div>
+    </div>
+
+    <!-- 2. Weather Overview -->
+    <div class="card card-full" id="weatherWidget">
+      <div id="weatherSkeleton">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton-grid">
+          <div class="skeleton skeleton-city"></div>
+          <div class="skeleton skeleton-city"></div>
+          <div class="skeleton skeleton-city"></div>
+          <div class="skeleton skeleton-city"></div>
+          <div class="skeleton skeleton-city"></div>
+          <div class="skeleton skeleton-city"></div>
+        </div>
+      </div>
+      <div id="weatherContent" style="display:none;">
+        <div class="card-title">Weather Overview <span class="card-subtitle">6 cities</span></div>
+        <div class="weather-grid" id="weatherGrid"></div>
+      </div>
+    </div>
+
+    <!-- 3. Reservoir Chart -->
+    <div class="card card-full card-span-2" id="reservoirWidget">
+      <div id="reservoirSkeleton">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-chart"></div>
+      </div>
+      <div id="reservoirContent" style="display:none;">
+        <div class="card-title">Reservoir Levels <span class="card-subtitle" id="reservoirSubtitle">Loading...</span></div>
+        <div class="chart-wrapper"><canvas id="reservoirChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- 4. News Feed -->
+    <div class="card" id="newsWidget">
+      <div id="newsSkeleton">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-news"></div>
+        <div class="skeleton skeleton-news"></div>
+        <div class="skeleton skeleton-news"></div>
+      </div>
+      <div id="newsContent" style="display:none;">
+        <div class="card-title">Monsoon News</div>
+        <div class="news-list" id="newsList"></div>
+      </div>
+    </div>
+
+    <!-- 5. Latest Report -->
+    <div class="card" id="reportWidget">
+      <div id="reportSkeleton">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-report"></div>
+      </div>
+      <div id="reportContent" style="display:none;">
+        <div class="card-title">Latest Report <span class="card-subtitle" id="reportDate"></span></div>
+        <div id="reportBody"></div>
+      </div>
+    </div>
+
+    <!-- 6. Historical Reports -->
+    <div class="card" id="historyWidget">
+      <div id="historySkeleton">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-line"></div>
+        <div class="skeleton skeleton-line"></div>
+      </div>
+      <div id="historyContent" style="display:none;">
+        <div class="card-title">Historical Reports</div>
+        <div class="hist-date-picker">
+          <input type="date" id="histDatePicker" aria-label="Select date">
+          <button class="btn btn-primary btn-small" onclick="loadHistDate()">Load</button>
+        </div>
+        <div id="histDateList" class="hist-date-list"></div>
+        <div id="histLoadedReport"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+/* ─── State ─── */
+const state = {
+  weather: null,
+  reservoirs: null,
+  news: null,
+  alerts: null,
+  latestReport: null,
+  historicalReports: [],
+  lastUpdated: null,
+  updateInterval: null,
+  newsShowCount: 10,
+  locationData: null,
+  reservoirChart: null,
+};
+
+/* ─── Utility ─── */
+function $(id) { return document.getElementById(id); }
+function escHtml(s) {
+  if (!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function timeAgo(date) {
+  if (!date) return '--';
+  const sec = Math.floor((Date.now() - date) / 1000);
+  if (sec < 10) return 'Updated just now';
+  if (sec < 60) return 'Updated ' + sec + 's ago';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return 'Updated ' + min + 'm ago';
+  const hrs = Math.floor(min / 60);
+  return 'Updated ' + hrs + 'h ' + (min % 60) + 'm ago';
+}
+
+function updateClock() {
+  const now = new Date();
+  const opts = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+  $('headerDateTime').textContent = now.toLocaleDateString('en-IN', opts);
+}
+
+function showToast(msg, type) {
+  const c = $('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast toast-' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 4000);
+}
+
+function getSourceClass(source) {
+  if (!source) return 'source-other';
+  var s = source.toLowerCase();
+  if (s.indexOf('the hindu') >= 0) return 'source-thehindu';
+  if (s.indexOf('toi') >= 0 || s.indexOf('times of india') >= 0) return 'source-toi';
+  if (s.indexOf('ndtv') >= 0) return 'source-ndtv';
+  return 'source-other';
+}
+
+function weatherEmoji(cond) {
+  if (!cond) return '❓';
+  var c = cond.toLowerCase();
+  if (c.indexOf('clear') >= 0 || c.indexOf('sunny') >= 0) return '☀️';
+  if (c.indexOf('cloudy') >= 0 || c.indexOf('cloud') >= 0) return '⛅';
+  if (c.indexOf('rain') >= 0) return '🌧️';
+  if (c.indexOf('shower') >= 0) return '🌨️';
+  if (c.indexOf('storm') >= 0 || c.indexOf('thunder') >= 0) return '⛈️';
+  if (c.indexOf('fog') >= 0 || c.indexOf('mist') >= 0) return '🌫️';
+  if (c.indexOf('drizzle') >= 0) return '🌦️';
+  return '❓';
+}
+
+function alertKeywords(s) {
+  if (!s) return false;
+  var lower = s.toLowerCase();
+  return lower.indexOf('flood') >= 0 || lower.indexOf('cyclone') >= 0 || lower.indexOf('warning') >= 0 || lower.indexOf('alert') >= 0;
+}
+
+/* ─── API ─── */
+async function apiFetch(url) {
+  var resp = await fetch(url);
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  return resp.json();
+}
+
+/* ─── Toast Retry Helper ─── */
+function toastRetry(msg, fn) {
+  var c = $('toastContainer');
+  var t = document.createElement('div');
+  t.className = 'toast toast-error';
+  t.innerHTML = msg + ' <button class="btn btn-small btn-danger" style="margin-left:6px;" onclick="this.parentNode.parentNode.removeChild(this.parentNode);(' + fn + ')()">Retry</button>';
+  c.appendChild(t);
+  setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 8000);
+}
+
+/* ─── Widget: Alerts ─── */
+function renderAlerts(alerts) {
+  var el = $('alertsContent');
+  var sk = $('alertsSkeleton');
+  sk.style.display = 'none';
+  el.style.display = 'block';
+
+  if (!alerts || alerts.length === 0) {
+    el.innerHTML = '<div class="alerts-empty"><span>&#x2705;</span> No active alerts. Conditions normal.</div>';
+    return;
+  }
+
+  var critical = alerts.filter(function(a) { return a.severity === 'critical'; });
+  var warning = alerts.filter(function(a) { return a.severity === 'warning'; });
+  var info = alerts.filter(function(a) { return a.severity === 'info'; });
+
+  var html = '<div class="alerts-banner">';
+
+  // Show top severity first
+  var sections = [];
+  if (critical.length > 0) sections.push({ label: 'CRITICAL ALERTS', icon: '⚠️', items: critical, cls: 'alert-critical' });
+  if (warning.length > 0) sections.push({ label: 'WARNINGS', icon: '⚡', items: warning, cls: 'alert-warning' });
+  if (info.length > 0) sections.push({ label: 'INFORMATION', icon: 'ℹ️', items: info, cls: 'alert-info' });
+
+  var totalAlerts = alerts.length;
+  var shown = 0;
+  var maxInitial = 2;
+
+  for (var si = 0; si < sections.length; si++) {
+    var sec = sections[si];
+    html += '<div class="alert-header-label">' + sec.icon + ' ' + escHtml(sec.label) + '</div>';
+    for (var ai = 0; ai < sec.items.length; ai++) {
+      var item = sec.items[ai];
+      var isHidden = shown >= maxInitial;
+      html += '<div class="alert-item ' + sec.cls + '" data-alert-index="' + shown + '"' + (isHidden ? ' style="display:none;"' : '') + '>';
+      html += '<span class="alert-icon">' + sec.icon + '</span>';
+      html += '<div class="alert-content">';
+      html += '<div class="alert-title">' + escHtml(item.title) + '</div>';
+      if (item.description) html += '<div class="alert-desc">' + escHtml(item.description) + '</div>';
+      html += '</div></div>';
+      shown++;
+    }
+  }
+
+  if (totalAlerts > maxInitial) {
+    html += '<button class="alert-expand-btn" onclick="expandAlerts(this)" data-expanded="false">Show all ' + totalAlerts + ' alerts &#x25BC;</button>';
+  }
+
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function expandAlerts(btn) {
+  var hidden = btn.parentNode.querySelectorAll('[data-alert-index]');
+  var expanded = btn.getAttribute('data-expanded') === 'true';
+  for (var i = 0; i < hidden.length; i++) {
+    hidden[i].style.display = expanded ? 'none' : '';
+  }
+  btn.textContent = expanded ? 'Show all ' + hidden.length + ' alerts &#x25BC;' : 'Show less &#x25B2;';
+  btn.setAttribute('data-expanded', expanded ? 'false' : 'true');
+}
+
+/* ─── Widget: Weather ─── */
+function renderWeather(weather) {
+  var grid = $('weatherGrid');
+  var sk = $('weatherSkeleton');
+  var ct = $('weatherContent');
+  sk.style.display = 'none';
+  ct.style.display = 'block';
+
+  if (!weather || weather.length === 0) {
+    grid.innerHTML = '<div class="weather-error">No weather data available.</div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < weather.length; i++) {
+    var w = weather[i];
+    if (w.error) {
+      html += '<div class="weather-card" style="border-left-color:var(--red);"><div class="weather-city">' + escHtml(w.city) + '</div><div class="weather-error">Data unavailable: ' + escHtml(w.error) + '</div></div>';
+      continue;
+    }
+    var emoji = weatherEmoji(w.now.cond);
+    var totalRain24h = w.forecast && w.forecast.length > 0 ? (w.forecast[0].rain || 0) : 0;
+    html += '<div class="weather-card">';
+    html += '<div class="weather-city">' + escHtml(w.city) + '</div>';
+    html += '<div class="weather-cond">' + emoji + ' ' + escHtml(w.now.cond || 'N/A') + '</div>';
+    html += '<div class="weather-temp">' + (w.now.temp != null ? w.now.temp + '°C' : '--') + '</div>';
+    html += '<div class="weather-details">';
+    html += '<span>&#x1F4A7; ' + (w.now.hum != null ? w.now.hum + '%' : '--') + '</span>';
+    html += '<span>&#x1F4A8; ' + (w.now.wind != null ? w.now.wind + ' km/h' : '--') + '</span>';
+    html += '<span style="grid-column:1/-1;">&#x1F327; 24h rain: ' + totalRain24h.toFixed(1) + 'mm</span>';
+    html += '</div></div>';
+  }
+  grid.innerHTML = html;
+}
+
+/* ─── Widget: Reservoir Chart ─── */
+function renderReservoirs(reservoirs) {
+  var sk = $('reservoirSkeleton');
+  var ct = $('reservoirContent');
+  sk.style.display = 'none';
+  ct.style.display = 'block';
+
+  if (!reservoirs || !reservoirs.table || reservoirs.table.length === 0) {
+    $('reservoirSubtitle').textContent = 'No data available';
+    return;
+  }
+
+  var rows = reservoirs.table;
+  var names = [];
+  var fillPcts = [];
+  var colors = [];
+  var above85 = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var name = r[0] || 'Unknown';
+    var maxDepth = parseFloat(r[1]) || 0;
+    var curLevel = parseFloat(r[3]) || 0;
+    var pct = maxDepth > 0 ? (curLevel / maxDepth) * 100 : 0;
+    names.push(name);
+    fillPcts.push(Math.round(pct * 10) / 10);
+    if (pct > 85) above85++;
+    // Color: green < 50%, yellow 50-85%, red > 85%
+    if (pct > 85) colors.push('rgba(243, 139, 168, 0.85)');
+    else if (pct >= 50) colors.push('rgba(249, 226, 175, 0.85)');
+    else colors.push('rgba(166, 227, 161, 0.85)');
+  }
+
+  $('reservoirSubtitle').textContent = above85 + ' of ' + rows.length + ' reservoirs above 85%';
+
+  if (state.reservoirChart) {
+    state.reservoirChart.destroy();
+    state.reservoirChart = null;
+  }
+
+  var ctx = document.getElementById('reservoirChart').getContext('2d');
+  state.reservoirChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: names,
+      datasets: [{
+        label: 'Current Level (%)',
+        data: fillPcts,
+        backgroundColor: colors,
+        borderColor: colors.map(function(c) { return c.replace('0.85', '1'); }),
+        borderWidth: 1,
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, labels: { color: '#cdd6f4', font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) { return ctx.raw + '%'; }
+          }
+        }
+      },
+      scales: {
+        x: {
+          min: 0,
+          max: 100,
+          grid: { color: 'rgba(69, 71, 90, 0.4)' },
+          ticks: { color: '#a6adc8', font: { size: 11 }, callback: function(v) { return v + '%'; } }
+        },
+        y: {
+          grid: { display: false },
+          ticks: {
+            color: '#cdd6f4',
+            font: { size: 10 },
+            autoSkip: false,
+          }
+        }
+      }
+    }
+  });
+}
+
+/* ─── Widget: News ─── */
+function renderNews(news) {
+  var list = $('newsList');
+  var sk = $('newsSkeleton');
+  var ct = $('newsContent');
+  sk.style.display = 'none';
+  ct.style.display = 'block';
+
+  state.newsShowCount = 10;
+
+  if (!news || news.length === 0) {
+    list.innerHTML = '<div class="news-empty">No news articles fetched yet.</div>';
+    return;
+  }
+
+  renderNewsItems(news);
+}
+
+function renderNewsItems(news) {
+  var list = $('newsList');
+  var count = state.newsShowCount;
+  var html = '';
+
+  var toShow = news.slice(0, count);
+  for (var i = 0; i < toShow.length; i++) {
+    var n = toShow[i];
+    var hasAlert = alertKeywords(n.title) || alertKeywords(n.summary);
+    html += '<div class="news-item' + (hasAlert ? ' alert-item-border' : '') + '">';
+    html += '<span class="news-source ' + getSourceClass(n.source) + '">' + escHtml(n.source || 'Unknown') + '</span>';
+    html += '<div class="news-title">' + escHtml(n.title) + '</div>';
+    if (n.summary) {
+      var summary = n.summary.length > 120 ? n.summary.slice(0, 120) + '...' : n.summary;
+      // Clean up CDATA artifacts
+      summary = summary.replace(/\]\]>/g, '');
+      html += '<div class="news-summary">' + escHtml(summary) + '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (news.length > count) {
+    html += '<button class="news-load-more" onclick="loadMoreNews()">Load More (' + (news.length - count) + ' more)</button>';
+  }
+
+  list.innerHTML = html;
+}
+
+function loadMoreNews() {
+  state.newsShowCount += 10;
+  renderNewsItems(state.news);
+}
+
+/* ─── Widget: Latest Report ─── */
+function renderLatestReport(report) {
+  var sk = $('reportSkeleton');
+  var ct = $('reportContent');
+  sk.style.display = 'none';
+  ct.style.display = 'block';
+
+  if (!report || !report.report_text) {
+    $('reportBody').innerHTML = '<div class="report-empty-state">No report generated yet. Click "Generate Now" to create one.</div>';
+    $('reportDate').textContent = '';
+    return;
+  }
+
+  $('reportDate').textContent = report.date || '';
+
+  var collapsed = report.report_text.split('\n').length > 5;
+  var html = '<div class="report-text' + (collapsed ? ' collapsed' : '') + '" id="reportTextBlock">' + escHtml(report.report_text) + '</div>';
+  html += '<div class="report-actions">';
+  if (collapsed) {
+    html += '<button class="btn btn-secondary btn-small" onclick="toggleReport()" id="reportToggleBtn">View Full Report &#x25BC;</button>';
+  }
+  html += '<button class="btn btn-secondary btn-small" onclick="copyReport()">Copy to Clipboard</button>';
+  html += '<button class="btn btn-secondary btn-small" onclick="downloadReport()">Download .md</button>';
+  html += '</div>';
+
+  $('reportBody').innerHTML = html;
+  window._reportCollapsed = collapsed;
+  window._reportText = report.report_text;
+}
+
+function toggleReport() {
+  var block = $('reportTextBlock');
+  var btn = $('reportToggleBtn');
+  if (!block) return;
+  var isCollapsed = block.classList.contains('collapsed');
+  block.classList.toggle('collapsed');
+  btn.innerHTML = isCollapsed ? 'Show Less &#x25B2;' : 'View Full Report &#x25BC;';
+}
+
+function copyReport() {
+  var text = window._reportText || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      showToast('Report copied to clipboard', 'success');
+    }).catch(function() {
+      fallbackCopy(text);
+    });
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    showToast('Report copied to clipboard', 'success');
+  } catch (e) {
+    showToast('Failed to copy report', 'error');
+  }
+  document.body.removeChild(ta);
+}
+
+function downloadReport() {
+  var text = window._reportText || '';
+  var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'monsoon-report-' + (state.latestReport && state.latestReport.date ? state.latestReport.date : 'latest') + '.md';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ─── Widget: Historical Reports ─── */
+function renderHistoricalReports(reports) {
+  var sk = $('historySkeleton');
+  var ct = $('historyContent');
+  sk.style.display = 'none';
+  ct.style.display = 'block';
+
+  state.historicalReports = reports || [];
+
+  if (!reports || reports.length === 0) {
+    $('histDateList').innerHTML = '<div class="hist-empty">No historical reports available</div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < reports.length && i < 30; i++) {
+    var r = reports[i];
+    html += '<button class="hist-date-btn" onclick="loadHistReport(\'' + r.date + '\')" data-date="' + r.date + '">' + escHtml(r.date) + '</button>';
+  }
+  $('histDateList').innerHTML = html;
+}
+
+function loadHistDate() {
+  var val = $('histDatePicker').value;
+  if (!val) return;
+  loadHistReport(val);
+}
+
+function loadHistReport(dateStr) {
+  // Highlight active button
+  var btns = document.querySelectorAll('.hist-date-btn');
+  for (var i = 0; i < btns.length; i++) { btns[i].classList.remove('active'); }
+  var activeBtn = document.querySelector('.hist-date-btn[data-date="' + dateStr + '"]');
+  if (activeBtn) activeBtn.classList.add('active');
+
+  var target = $('histLoadedReport');
+  target.innerHTML = '<div class="hist-loading">Loading report...</div>';
+
+  apiFetch('/api/report/' + dateStr).then(function(data) {
+    if (!data || !data.report_text) {
+      target.innerHTML = '<div class="hist-empty">Report not found for ' + escHtml(dateStr) + '</div>';
+      return;
+    }
+    var html = '<div class="report-text" style="max-height:400px;">' + escHtml(data.report_text) + '</div>';
+    html += '<div class="report-actions mt-8">';
+    html += '<button class="btn btn-secondary btn-small" onclick="copyHistReport()">Copy to Clipboard</button>';
+    html += '<button class="btn btn-secondary btn-small" onclick="downloadHistReport(\'' + dateStr + '\')">Download .md</button>';
+    html += '</div>';
+    target.innerHTML = html;
+    window._histReportText = data.report_text;
+    window._histReportDate = dateStr;
+  }).catch(function(err) {
+    target.innerHTML = '<div class="widget-error">Failed to load report. <button class="retry-btn" onclick="loadHistReport(\'' + dateStr + '\')">Retry</button></div>';
+  });
+}
+
+function copyHistReport() {
+  var text = window._histReportText || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      showToast('Report copied', 'success');
+    }).catch(function() { fallbackCopy(text); });
+  } else { fallbackCopy(text); }
+}
+
+function downloadHistReport(dateStr) {
+  var text = window._histReportText || '';
+  var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'monsoon-report-' + dateStr + '.md';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* ─── Initial Load ─── */
+function loadAllData(showSkeletons) {
+  var promises = [];
+
+  if (showSkeletons) {
+    // Show skeletons is default on init
+  }
+
+  promises.push(
+    apiFetch('/api/data/current').then(function(data) {
+      state.weather = data.weather;
+      state.reservoirs = data.reservoirs;
+      state.news = data.news;
+      state.alerts = data.alerts;
+      renderWeather(state.weather);
+      renderReservoirs(state.reservoirs);
+      renderNews(state.news);
+      renderAlerts(state.alerts);
+    }).catch(function(err) {
+      showWidgetError('weatherWidget', 'Weather', 'Failed to load weather data.');
+      showWidgetError('reservoirWidget', 'Reservoir', 'Failed to load reservoir data.');
+      showWidgetError('newsWidget', 'News', 'Failed to load news data.');
+      showWidgetError('alertsWidget', 'Alerts', 'Failed to load alerts data.');
+    })
+  );
+
+  promises.push(
+    apiFetch('/api/report/latest').then(function(data) {
+      state.latestReport = data;
+      renderLatestReport(data);
+    }).catch(function() {
+      showWidgetError('reportWidget', 'Report', 'Failed to load latest report.');
+    })
+  );
+
+  promises.push(
+    apiFetch('/api/reports').then(function(data) {
+      state.historicalReports = data;
+      renderHistoricalReports(data);
+    }).catch(function() {
+      showWidgetError('historyWidget', 'History', 'Failed to load historical reports.');
+    })
+  );
+
+  Promise.all(promises).then(function() {
+    state.lastUpdated = new Date();
+    updateTimestamp();
+    document.body.classList.add('ready');
+  }).catch(function() {
+    // Individual catches handle per-widget errors
+    document.body.classList.add('ready');
+  });
+}
+
+/* ─── Auto-Refresh ─── */
+function autoRefresh() {
+  apiFetch('/api/data/current').then(function(data) {
+    state.weather = data.weather;
+    state.reservoirs = data.reservoirs;
+    state.news = data.news;
+    state.alerts = data.alerts;
+    renderWeather(state.weather);
+    renderReservoirs(state.reservoirs);
+    renderNews(state.news);
+    renderAlerts(state.alerts);
+    state.lastUpdated = new Date();
+    updateTimestamp();
+  }).catch(function() {
+    // Silent fail during auto-refresh
+  });
+}
+
+function updateTimestamp() {
+  $('updatedTs').textContent = timeAgo(state.lastUpdated);
+}
+
+/* ─── Widget Error ─── */
+function showWidgetError(widgetId, name, msg) {
+  var widget = $(widgetId);
+  if (!widget) return;
+  var skeletons = widget.querySelectorAll('[id$="Skeleton"]');
+  for (var i = 0; i < skeletons.length; i++) { skeletons[i].style.display = 'none'; }
+  var existingError = widget.querySelector('.widget-error');
+  if (existingError) return;
+
+  var errDiv = document.createElement('div');
+  errDiv.className = 'widget-error';
+  errDiv.innerHTML = '⚠️ Failed to load ' + escHtml(name) + '. <button class="retry-btn" onclick="retryWidget(\'' + widgetId + '\',\'' + name + '\')">Retry</button>';
+  widget.appendChild(errDiv);
+}
+
+function retryWidget(widgetId, name) {
+  var widget = $(widgetId);
+  if (widget) {
+    var err = widget.querySelector('.widget-error');
+    if (err) err.remove();
+  }
+
+  if (widgetId === 'alertsWidget' || widgetId === 'weatherWidget' || widgetId === 'reservoirWidget' || widgetId === 'newsWidget') {
+    apiFetch('/api/data/current').then(function(data) {
+      state.weather = data.weather;
+      state.reservoirs = data.reservoirs;
+      state.news = data.news;
+      state.alerts = data.alerts;
+      renderWeather(state.weather);
+      renderReservoirs(state.reservoirs);
+      renderNews(state.news);
+      renderAlerts(state.alerts);
+      state.lastUpdated = new Date();
+      updateTimestamp();
+    }).catch(function() {
+      showWidgetError(widgetId, name, 'Retry failed.');
+    });
+  } else if (widgetId === 'reportWidget') {
+    apiFetch('/api/report/latest').then(function(data) {
+      state.latestReport = data;
+      renderLatestReport(data);
+    }).catch(function() {
+      showWidgetError(widgetId, name, 'Retry failed.');
+    });
+  } else if (widgetId === 'historyWidget') {
+    apiFetch('/api/reports').then(function(data) {
+      state.historicalReports = data;
+      renderHistoricalReports(data);
+    }).catch(function() {
+      showWidgetError(widgetId, name, 'Retry failed.');
+    });
+  }
+}
+
+/* ─── Generate Report ─── */
+function generateReport() {
+  var btn = $('generateBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating...';
+  btn.classList.add('btn-spinning');
+
+  fetch('/api/generate', { method: 'POST' }).then(function(resp) {
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    return resp.json();
+  }).then(function(data) {
+    showToast('Report generated successfully', 'success');
+    // Refresh all data
+    return Promise.all([
+      apiFetch('/api/data/current'),
+      apiFetch('/api/report/latest'),
+      apiFetch('/api/reports')
+    ]);
+  }).then(function(results) {
+    var dataCurrent = results[0];
+    var latestReport = results[1];
+    var reports = results[2];
+
+    state.weather = dataCurrent.weather;
+    state.reservoirs = dataCurrent.reservoirs;
+    state.news = dataCurrent.news;
+    state.alerts = dataCurrent.alerts;
+    state.latestReport = latestReport;
+    state.historicalReports = reports;
+    state.lastUpdated = new Date();
+
+    renderWeather(state.weather);
+    renderReservoirs(state.reservoirs);
+    renderNews(state.news);
+    renderAlerts(state.alerts);
+    renderLatestReport(latestReport);
+    renderHistoricalReports(reports);
+    updateTimestamp();
+
+    btn.disabled = false;
+    btn.innerHTML = 'Generate Now';
+    btn.classList.remove('btn-spinning');
+  }).catch(function(err) {
+    btn.disabled = false;
+    btn.innerHTML = 'Generate Now';
+    btn.classList.remove('btn-spinning');
+    showToast('Generation failed. Click Generate Now to retry.', 'error');
+  });
+}
+
+/* ─── Location Search ─── */
+function handleSearch(e) {
+  e.preventDefault();
+  var input = $('searchInput');
+  var name = input.value.trim();
+  if (!name) return false;
+
+  var results = $('locationResults');
+  results.innerHTML = '<div class="search-loading">Searching...</div>';
+  results.classList.add('active');
+
+  apiFetch('/api/location?name=' + encodeURIComponent(name)).then(function(data) {
+    renderLocationResults(data, name);
+  }).catch(function(err) {
+    results.innerHTML = '<div class="widget-error">Search failed. <button class="retry-btn" onclick="handleSearch(event)">Retry</button></div>';
+  });
+
+  return false;
+}
+
+function renderLocationResults(data, query) {
+  var el = $('locationResults');
+
+  if (!data || (!data.weather && (!data.nearby_reservoirs || data.nearby_reservoirs.length === 0) && (!data.relevant_news || data.relevant_news.length === 0))) {
+    el.innerHTML = '<div class="no-results">No results found for "' + escHtml(query) + '"</div><button class="btn btn-secondary btn-small search-clear" onclick="clearSearch()">Clear</button>';
+    return;
+  }
+
+  var html = '<div class="location-result-card">';
+  html += '<div class="location-result-header"><h3>' + escHtml(data.location ? data.location.name : query) + '</h3></div>';
+
+  // Weather
+  if (data.weather && data.weather.now) {
+    var w = data.weather;
+    var cond = w.now.cond || '';
+    html += '<div class="loc-section-title">Current Weather</div>';
+    html += '<div class="loc-weather-grid">';
+    html += '<div class="loc-weather-item"><div class="label">Temperature</div><div class="value">' + (w.now.temp != null ? w.now.temp + '°C' : '--') + '</div></div>';
+    html += '<div class="loc-weather-item"><div class="label">Condition</div><div class="value">' + weatherEmoji(cond) + ' ' + escHtml(cond) + '</div></div>';
+    html += '<div class="loc-weather-item"><div class="label">Humidity</div><div class="value">' + (w.now.hum != null ? w.now.hum + '%' : '--') + '</div></div>';
+    html += '<div class="loc-weather-item"><div class="label">Wind</div><div class="value">' + (w.now.wind != null ? w.now.wind + ' km/h' : '--') + '</div></div>';
+    html += '</div>';
+
+    // Forecast
+    if (w.forecast && w.forecast.length > 0) {
+      html += '<div class="loc-section-title">3-Day Forecast</div>';
+      html += '<div class="loc-weather-grid" style="grid-template-columns:repeat(' + Math.min(w.forecast.length, 3) + ',1fr);">';
+      for (var fi = 0; fi < w.forecast.length && fi < 3; fi++) {
+        var f = w.forecast[fi];
+        html += '<div class="loc-weather-item"><div class="label">' + escHtml(f.date || '') + '</div>';
+        html += '<div class="value" style="font-size:0.8rem;">' + (f.lo != null ? f.lo : '') + '-' + (f.hi != null ? f.hi : '') + '°C</div>';
+        html += '<div style="font-size:0.7rem;color:var(--subtext0);">&#x1F327; ' + (f.rain || 0) + 'mm (' + (f.chance || 0) + '%)</div></div>';
+      }
+      html += '</div>';
+    }
+  }
+
+  // Reservoirs
+  if (data.nearby_reservoirs && data.nearby_reservoirs.length > 0) {
+    html += '<div class="loc-section-title">Nearby Reservoirs</div>';
+    html += '<div style="overflow-x:auto;"><table class="loc-reservoir-table">';
+    html += '<tr><th>Name</th><th>Level</th><th>Fill %</th><th>Inflow</th><th>Outflow</th></tr>';
+    for (var ri = 0; ri < data.nearby_reservoirs.length; ri++) {
+      var r = data.nearby_reservoirs[ri];
+      html += '<tr><td>' + escHtml(r.name) + '</td><td>' + escHtml(r.currentLevel) + '/' + escHtml(r.maxDepth) + ' ft</td>';
+      html += '<td>' + r.fillPercent + '%</td><td>' + escHtml(r.inflow) + '</td><td>' + escHtml(r.outflow) + '</td></tr>';
+    }
+    html += '</table></div>';
+  }
+
+  // News
+  if (data.relevant_news && data.relevant_news.length > 0) {
+    html += '<div class="loc-section-title">Related News</div>';
+    for (var ni = 0; ni < data.relevant_news.length && ni < 5; ni++) {
+      var n = data.relevant_news[ni];
+      html += '<div class="loc-news-item"><span class="news-source ' + getSourceClass(n.source) + '">' + escHtml(n.source || '') + '</span> ' + escHtml(n.title) + '</div>';
+    }
+  }
+
+  // Alerts
+  if (data.alerts && data.alerts.length > 0) {
+    html += '<div class="loc-section-title" style="margin-top:12px;">Alerts</div>';
+    for (var ai = 0; ai < data.alerts.length; ai++) {
+      var a = data.alerts[ai];
+      var sevCls = a.severity === 'critical' ? 'alert-critical' : (a.severity === 'warning' ? 'alert-warning' : 'alert-info');
+      html += '<div class="alert-item ' + sevCls + '" style="margin-bottom:6px;"><div class="alert-content"><div class="alert-title">' + escHtml(a.title) + '</div></div></div>';
+    }
+  }
+
+  html += '<button class="btn btn-secondary btn-small search-clear" onclick="clearSearch()" style="margin-top:10px;">Clear</button>';
+  html += '</div>';
+
+  el.innerHTML = html;
+}
+
+function clearSearch() {
+  $('locationResults').innerHTML = '';
+  $('locationResults').classList.remove('active');
+  $('searchInput').value = '';
+}
+
+/* ─── Init ─── */
+document.addEventListener('DOMContentLoaded', function() {
+  // Set today's date in the date picker
+  var today = new Date().toISOString().slice(0, 10);
+  $('histDatePicker').value = today;
+  $('histDatePicker').max = today;
+
+  // Update clock every 30s
+  updateClock();
+  setInterval(updateClock, 30000);
+
+  // Load data
+  loadAllData(true);
+
+  // Auto-refresh every 5 minutes
+  state.updateInterval = setInterval(function() {
+    autoRefresh();
+  }, 300000);
+
+  // Update timestamp every 15s
+  setInterval(updateTimestamp, 15000);
+
+  // Enter to trigger search
+  $('searchInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); handleSearch(e); }
+  });
+});
+</script>
+
+</body>
+</html>
