@@ -224,6 +224,145 @@ async function handleReportByDate(dateStr) {
   }
 }
 
+async function handleLocation(url) {
+  const name = url.searchParams.get("name") || "";
+  const latParam = url.searchParams.get("lat");
+  const lonParam = url.searchParams.get("lon");
+
+  // Resolve coordinates
+  let resolvedLat, resolvedLon, resolvedName = name || "Unknown location";
+
+  if (latParam && lonParam) {
+    resolvedLat = parseFloat(latParam);
+    resolvedLon = parseFloat(lonParam);
+  } else if (name) {
+    // Search predefined cities for match (case-insensitive, partial)
+    const city = CONFIG.cities.find(c =>
+      c.name.toLowerCase().includes(name.toLowerCase())
+    );
+    if (city) {
+      resolvedLat = city.lat;
+      resolvedLon = city.lon;
+      resolvedName = city.name;
+    } else {
+      // Default to central TN if no match
+      resolvedLat = 10.79;
+      resolvedLon = 78.70;
+    }
+  } else {
+    return errorResponse("Provide ?name=CityName or ?lat=X&lon=Y", 400);
+  }
+
+  // Fetch weather for resolved coordinates
+  let weather = null;
+  try {
+    const url2 = `https://api.open-meteo.com/v1/forecast`
+      + `?latitude=${resolvedLat}&longitude=${resolvedLon}`
+      + `&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m`
+      + `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max`
+      + `&timezone=Asia%2FKolkata&forecast_days=3`;
+
+    const resp = await fetch(url2, {
+      headers: { "User-Agent": CONFIG.browserUA },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (resp.ok) {
+      const d = await resp.json();
+      weather = {
+        now: {
+          temp: d.current?.temperature_2m,
+          hum: d.current?.relative_humidity_2m,
+          rain: d.current?.precipitation ?? 0,
+          wind: d.current?.wind_speed_10m,
+          cond: wmoCode(d.current?.weather_code),
+        },
+        forecast: (d.daily?.time || []).map((t, i) => ({
+          date: t,
+          hi: d.daily.temperature_2m_max[i],
+          lo: d.daily.temperature_2m_min[i],
+          rain: d.daily.precipitation_sum[i] ?? 0,
+          chance: d.daily.precipitation_probability_max[i] ?? 0,
+        })),
+      };
+    }
+  } catch (err) {
+    // Weather fetch failed — proceed with partial data
+  }
+
+  // Fetch reservoirs and news for context
+  let [reservoirs, news] = await Promise.all([
+    fetchReservoirs().catch(() => ({ table: null, error: "Failed" })),
+    fetchNews().catch(() => []),
+  ]);
+
+  // Filter reservoirs by name match with the location
+  let nearbyReservoirs = [];
+  if (reservoirs.table && name) {
+    const nameLower = name.toLowerCase();
+    nearbyReservoirs = reservoirs.table.filter(row => {
+      if (row.length < 7) return false;
+      return row[0].toLowerCase().includes(nameLower);
+    }).map(row => ({
+      name: row[0],
+      maxDepth: row[1],
+      fullCapacity: row[2],
+      currentLevel: row[3],
+      currentStorage: row[4],
+      inflow: row[5],
+      outflow: row[6],
+      fillPercent: (parseFloat(row[1]) > 0
+        ? ((parseFloat(row[3] || "0") / parseFloat(row[1])) * 100).toFixed(0)
+        : "?"),
+    }));
+  }
+
+  // Filter news by location name match
+  let relevantNews = [];
+  if (news.length > 0 && name) {
+    const nameLower = name.toLowerCase();
+    relevantNews = news.filter(n =>
+      (n.title + " " + n.summary).toLowerCase().includes(nameLower)
+    );
+  }
+
+  // Generate alerts for this location
+  const alerts = weather
+    ? checkAlerts(
+        [{ city: resolvedName, now: weather.now, forecast: weather.forecast }],
+        reservoirs,
+        relevantNews
+      )
+    : [];
+
+  return jsonResponse({
+    location: {
+      name: resolvedName,
+      query: name || `${latParam},${lonParam}`,
+      lat: resolvedLat,
+      lon: resolvedLon,
+    },
+    weather,
+    nearby_reservoirs: nearbyReservoirs,
+    relevant_news: relevantNews,
+    alerts,
+  });
+}
+
+// ─── WMO code helper (inlined since monsoon-lib doesn't export it) ─────
+
+function wmoCode(c) {
+  if (c == null) return "Unknown";
+  if (c === 0) return "Clear";
+  if (c <= 3) return "P Cloudy";
+  if (c <= 48) return "Fog";
+  if (c <= 57) return "Drizzle";
+  if (c <= 67) return "Rain";
+  if (c <= 77) return "Rain";
+  if (c <= 86) return "Showers";
+  if (c <= 99) return "T Storm";
+  return `WMO-${c}`;
+}
+
 async function handleListReports() {
   let files;
   try {
@@ -326,6 +465,11 @@ async function route(req) {
       // POST /api/generate
       if (pathname === "/api/generate" && method === "POST") {
         return await handleGenerate();
+      }
+
+      // GET /api/location?name=X or /api/location?lat=X&lon=Y
+      if (pathname === "/api/location" && method === "GET") {
+        return await handleLocation(url);
       }
 
       // GET /api/report/latest
