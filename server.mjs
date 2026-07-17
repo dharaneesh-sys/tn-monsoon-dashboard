@@ -313,28 +313,44 @@ async function handleLocation(url) {
     else rainRisk = "LOW";
   }
 
-  // Assess overflow risk across ALL reservoirs (not just name-matched)
-  let allReservoirOverflow = { high: 0, moderate: 0, low: 0, total: 0 };
-  if (reservoirs.table) {
-    allReservoirOverflow.total = reservoirs.table.length;
-    for (const row of reservoirs.table) {
-      if (row.length < 7) continue;
-      const pct = parseFloat(row[1]) > 0
-        ? (parseFloat(row[3] || "0") / parseFloat(row[1])) * 100
-        : 0;
-      if (pct > 85) allReservoirOverflow.high++;
-      else if (pct >= 70) allReservoirOverflow.moderate++;
-      else allReservoirOverflow.low++;
-    }
-  }
-
   // Filter reservoirs by name match with the location
   let nearbyReservoirs = [];
   if (reservoirs.table && name) {
     const nameLower = name.toLowerCase();
+
+    // Extended mapping: city keywords → relevant reservoir name fragments
+    // Covers the predefined CONFIG cities for better location relevance
+    const cityReservoirMap = {
+      "chennai":    ["mettur", "krishnagiri", "sathanur"],
+      "madurai":    ["vaigai", "periyar"],
+      "coimbatore": ["aliyar", "thirumurthy", "parambikulam", "sholayar"],
+      "tiruchirappalli": ["mettur", "sathanur"],
+      "trichy":     ["mettur", "sathanur"],
+      "tirunelveli": ["papanasam", "manimuthar"],
+      "kanyakumari": ["perunchani", "pechiparai"],
+      "thoothukudi": ["papanasam", "manimuthar"],
+      "krishnagiri": ["krishnagiri"],
+      "dharmapuri":  ["krishnagiri", "sathanur"],
+      "cuddalore":   ["sathanur"],
+      "thanjavur":   ["mettur"],
+      "dindigul":    ["parambikulam", "vaigai", "amaravathi"],
+      "tiruvannamalai": ["sathanur"],
+      "vellore":     ["mettur", "sathanur", "krishnagiri"],
+      "salem":       ["mettur", "bhavanisagar"],
+    };
+
+    // Collect reservoir search terms: try direct name match first, then city map
+    let searchTerms = [nameLower];
+    for (const [key, vals] of Object.entries(cityReservoirMap)) {
+      if (nameLower.includes(key) || key.includes(nameLower)) {
+        searchTerms = searchTerms.concat(vals.map(v => v.toLowerCase()));
+        break;
+      }
+    }
+
     nearbyReservoirs = reservoirs.table.filter(row => {
       if (row.length < 7) return false;
-      return row[0].toLowerCase().includes(nameLower);
+      return searchTerms.some(term => row[0].toLowerCase().includes(term));
     }).map(row => {
       const fillPct = (parseFloat(row[1]) > 0
         ? ((parseFloat(row[3] || "0") / parseFloat(row[1])) * 100).toFixed(0)
@@ -371,6 +387,15 @@ async function handleLocation(url) {
       )
     : [];
 
+  // Compute overflow risk — only from name-matched reservoirs for this location
+  let overflowRiskLevel = "NONE";
+  if (nearbyReservoirs.length > 0) {
+    const levels = { HIGH: 3, MODERATE: 2, LOW: 1, UNKNOWN: 0 };
+    const maxMatch = nearbyReservoirs.reduce((max, r) =>
+      levels[r.overflowRisk] > levels[max.overflowRisk] ? r : max, nearbyReservoirs[0]);
+    overflowRiskLevel = maxMatch.overflowRisk;
+  }
+
   return jsonResponse({
     location: {
       name: resolvedName,
@@ -384,14 +409,7 @@ async function handleLocation(url) {
     alerts,
     risk_assessment: {
       rain_risk: rainRisk,
-      has_nearby_reservoirs: nearbyReservoirs.length > 0,
-      highest_overflow_risk: nearbyReservoirs.length > 0
-        ? nearbyReservoirs.reduce((max, r) => {
-            const levels = { HIGH: 3, MODERATE: 2, LOW: 1, UNKNOWN: 0 };
-            return levels[r.overflowRisk] > levels[max.overflowRisk] ? r : max;
-          }, nearbyReservoirs[0]).overflowRisk
-        : "NONE",
-      all_reservoirs: allReservoirOverflow,
+      overflow_risk: overflowRiskLevel,
     },
   });
 }

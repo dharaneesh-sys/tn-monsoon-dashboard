@@ -1606,22 +1606,15 @@ function renderLocationResults(data, query) {
     html += '<div class="loc-section-title">Risk Assessment</div>';
     html += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">';
 
-    // Rain risk badge
+    // Rain risk badge (location-specific, based on 3-day forecast)
     var rrClass = ra.rain_risk === 'HIGH' ? 'risk-badge-high' : (ra.rain_risk === 'MODERATE' ? 'risk-badge-moderate' : 'risk-badge-low');
     var rrLabel = ra.rain_risk === 'HIGH' ? 'HIGH' : (ra.rain_risk === 'MODERATE' ? 'MODERATE' : (ra.rain_risk === 'LOW' ? 'LOW' : '--'));
     html += '<div class="risk-badge ' + rrClass + '"><span class="risk-label">&#x1F327; RAIN RISK</span><span class="risk-value">' + rrLabel + '</span></div>';
 
-    // Overflow risk badge (nearby reservoirs)
-    if (ra.has_nearby_reservoirs) {
-      var orClass = ra.highest_overflow_risk === 'HIGH' ? 'risk-badge-high' : (ra.highest_overflow_risk === 'MODERATE' ? 'risk-badge-moderate' : 'risk-badge-low');
-      html += '<div class="risk-badge ' + orClass + '"><span class="risk-label">&#x1F30A; NEARBY OVERFLOW</span><span class="risk-value">' + ra.highest_overflow_risk + '</span></div>';
-    }
-
-    // All TN reservoirs overflow summary
-    if (ra.all_reservoirs && ra.all_reservoirs.total > 0) {
-      var total = ra.all_reservoirs;
-      var stateClass = total.high > 0 ? 'risk-badge-high' : (total.moderate > 0 ? 'risk-badge-moderate' : 'risk-badge-low');
-      html += '<div class="risk-badge ' + stateClass + '"><span class="risk-label">&#x1F30A; TN RESERVOIRS</span><span class="risk-value" style="font-size:0.8rem;">' + total.high + ' HIGH / ' + total.moderate + ' MOD' + '</span></div>';
+    // Overflow risk badge (only from reservoirs relevant to this location)
+    if (ra.overflow_risk && ra.overflow_risk !== 'NONE') {
+      var orClass = ra.overflow_risk === 'HIGH' ? 'risk-badge-high' : 'risk-badge-moderate';
+      html += '<div class="risk-badge ' + orClass + '"><span class="risk-label">&#x1F30A; RESERVOIR RISK</span><span class="risk-value">' + ra.overflow_risk + '</span></div>';
     }
 
     html += '</div>';
