@@ -295,6 +295,39 @@ async function handleLocation(url) {
     fetchNews().catch(() => []),
   ]);
 
+  // Compute overflow risk from fill percentage
+  function overflowRisk(pct) {
+    const n = parseFloat(pct);
+    if (isNaN(n)) return "UNKNOWN";
+    if (n > 85) return "HIGH";
+    if (n >= 70) return "MODERATE";
+    return "LOW";
+  }
+
+  // Compute rain risk from forecast precipitation
+  let rainRisk = "UNKNOWN";
+  if (weather && weather.forecast && weather.forecast.length > 0) {
+    const totalRain = weather.forecast.reduce((s, f) => s + (f.rain || 0), 0);
+    if (totalRain >= 50) rainRisk = "HIGH";
+    else if (totalRain >= 20) rainRisk = "MODERATE";
+    else rainRisk = "LOW";
+  }
+
+  // Assess overflow risk across ALL reservoirs (not just name-matched)
+  let allReservoirOverflow = { high: 0, moderate: 0, low: 0, total: 0 };
+  if (reservoirs.table) {
+    allReservoirOverflow.total = reservoirs.table.length;
+    for (const row of reservoirs.table) {
+      if (row.length < 7) continue;
+      const pct = parseFloat(row[1]) > 0
+        ? (parseFloat(row[3] || "0") / parseFloat(row[1])) * 100
+        : 0;
+      if (pct > 85) allReservoirOverflow.high++;
+      else if (pct >= 70) allReservoirOverflow.moderate++;
+      else allReservoirOverflow.low++;
+    }
+  }
+
   // Filter reservoirs by name match with the location
   let nearbyReservoirs = [];
   if (reservoirs.table && name) {
@@ -302,18 +335,22 @@ async function handleLocation(url) {
     nearbyReservoirs = reservoirs.table.filter(row => {
       if (row.length < 7) return false;
       return row[0].toLowerCase().includes(nameLower);
-    }).map(row => ({
-      name: row[0],
-      maxDepth: row[1],
-      fullCapacity: row[2],
-      currentLevel: row[3],
-      currentStorage: row[4],
-      inflow: row[5],
-      outflow: row[6],
-      fillPercent: (parseFloat(row[1]) > 0
+    }).map(row => {
+      const fillPct = (parseFloat(row[1]) > 0
         ? ((parseFloat(row[3] || "0") / parseFloat(row[1])) * 100).toFixed(0)
-        : "?"),
-    }));
+        : "?");
+      return {
+        name: row[0],
+        maxDepth: row[1],
+        fullCapacity: row[2],
+        currentLevel: row[3],
+        currentStorage: row[4],
+        inflow: row[5],
+        outflow: row[6],
+        fillPercent: fillPct,
+        overflowRisk: overflowRisk(fillPct),
+      };
+    });
   }
 
   // Filter news by location name match
@@ -345,6 +382,17 @@ async function handleLocation(url) {
     nearby_reservoirs: nearbyReservoirs,
     relevant_news: relevantNews,
     alerts,
+    risk_assessment: {
+      rain_risk: rainRisk,
+      has_nearby_reservoirs: nearbyReservoirs.length > 0,
+      highest_overflow_risk: nearbyReservoirs.length > 0
+        ? nearbyReservoirs.reduce((max, r) => {
+            const levels = { HIGH: 3, MODERATE: 2, LOW: 1, UNKNOWN: 0 };
+            return levels[r.overflowRisk] > levels[max.overflowRisk] ? r : max;
+          }, nearbyReservoirs[0]).overflowRisk
+        : "NONE",
+      all_reservoirs: allReservoirOverflow,
+    },
   });
 }
 

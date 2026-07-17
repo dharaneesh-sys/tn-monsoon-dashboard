@@ -1,2 +1,4 @@
-# Ignore generated reports
 reports/
+node_modules/
+.env
+*.log
