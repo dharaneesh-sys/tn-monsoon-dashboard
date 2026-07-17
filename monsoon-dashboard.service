@@ -1,0 +1,16 @@
+[Unit]
+Description=Tamil Nadu Monsoon Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/dinusus/.bun/bin/bun /home/dinusus/.omo/sandbox/monsoon-report/server.mjs
+WorkingDirectory=/home/dinusus/.omo/sandbox/monsoon-report
+Restart=on-failure
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=PORT=3030
+
+[Install]
+WantedBy=default.target
